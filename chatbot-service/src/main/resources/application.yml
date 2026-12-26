@@ -1,0 +1,37 @@
+server:
+  address: 127.0.0.1
+  port: 8083
+spring:
+  application:
+    name: chatbot-service
+  config:
+    import: "optional:file:./.env[.properties]"
+  mvc:
+    problemdetails:
+      enabled: true
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+      chat:
+        options:
+          model: ${OPENAI_MODEL:gpt-5.4-mini}
+    mcp:
+      client:
+        type: SYNC
+        request-timeout: 8s
+        toolcallback:
+          enabled: false
+        streamable-http:
+          connections:
+            customers:
+              url: ${CUSTOMER_MCP_URL:http://127.0.0.1:8081}
+            bank:
+              url: ${BANK_MCP_URL:http://127.0.0.1:8082}
+bots:
+  telegram:
+    token: ${TELEGRAM_BOT_TOKEN:}
+    allowed-ids: ${TELEGRAM_ALLOWED_IDS:}
+  discord:
+    token: ${DISCORD_BOT_TOKEN:}
+    allowed-ids: ${DISCORD_ALLOWED_IDS:}

@@ -4,6 +4,14 @@ server:
 spring:
   application:
     name: ebank-service
+  ai:
+    mcp:
+      server:
+        name: ebank-service
+        protocol: STREAMABLE
+        type: SYNC
+        streamable-http:
+          mcp-endpoint: /mcp
   mvc:
     problemdetails:
       enabled: true

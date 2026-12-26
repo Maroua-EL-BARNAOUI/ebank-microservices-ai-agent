@@ -4,10 +4,15 @@ import static ma.ebank.bank.BankViews.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.sun.net.httpserver.HttpServer;
+import io.modelcontextprotocol.client.McpClient;
+import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
+import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
+import io.modelcontextprotocol.spec.McpSchema.Tool;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -87,6 +92,25 @@ class BankApiTest {
         assertThat(history(api, source.id()).totalElements()).isEqualTo(3);
         assertThat(history(api, full.id()).totalElements()).isEqualTo(1);
 
+        var transport = HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + port).build();
+        try (var mcp = McpClient.sync(transport).requestTimeout(Duration.ofSeconds(5)).build()) {
+            mcp.initialize();
+            assertThat(mcp.listTools().tools()).extracting(Tool::name)
+                    .containsExactlyInAnyOrder("bank_create", "bank_get", "bank_list", "bank_customer",
+                            "bank_history", "bank_credit", "bank_debit", "bank_transfer");
+            var read = mcp.callTool(new CallToolRequest("bank_get", Map.of("id", source.id().toString())));
+            assertThat(read.isError()).isNotEqualTo(true);
+            assertThat(read.content().toString()).contains(source.id().toString());
+
+            var credit = mcp.callTool(new CallToolRequest("bank_credit",
+                    Map.of("id", source.id().toString(), "amount", "0.01")));
+            assertThat(credit.isError()).isNotEqualTo(true);
+            assertThat(balance(api, source.id()).balance()).isEqualByComparingTo("10.01");
+            var invalid = mcp.callTool(new CallToolRequest("bank_credit",
+                    Map.of("id", source.id().toString(), "amount", "-1")));
+            assertThat(invalid.isError()).isTrue();
+        }
+
         CUSTOMER_SERVER.stop(0);
         for (int attempt = 0; attempt < 4; attempt++) {
             assertThat(api.get().uri("/accounts/{id}/customer", source.id())
@@ -98,7 +122,7 @@ class BankApiTest {
                 assertThat(breaker.getState().name()).isEqualTo("OPEN"));
         assertThat(status(api.post().uri("/accounts").body(Map.of("customerId", 1))))
                 .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-        assertThat(balance(api, source.id()).balance()).isEqualByComparingTo("10.00");
+        assertThat(balance(api, source.id()).balance()).isEqualByComparingTo("10.01");
     }
 
     private static AccountView create(RestClient api, long customerId) {

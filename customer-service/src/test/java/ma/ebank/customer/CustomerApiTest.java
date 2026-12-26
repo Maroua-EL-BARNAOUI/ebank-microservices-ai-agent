@@ -2,6 +2,12 @@ package ma.ebank.customer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.modelcontextprotocol.client.McpClient;
+import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
+import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
+import io.modelcontextprotocol.spec.McpSchema.Tool;
+import java.time.Duration;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -13,6 +19,29 @@ import org.springframework.web.client.RestClient;
 class CustomerApiTest {
     @LocalServerPort
     int port;
+
+    @Test
+    void usesTheMcpClientToListReadAndModifyCustomers() {
+        var transport = HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + port).build();
+        try (var mcp = McpClient.sync(transport).requestTimeout(Duration.ofSeconds(5)).build()) {
+            mcp.initialize();
+            assertThat(mcp.listTools().tools()).extracting(Tool::name)
+                    .containsExactlyInAnyOrder("customer_list", "customer_get", "customer_create",
+                            "customer_update", "customer_delete");
+            var listed = mcp.callTool(new CallToolRequest("customer_list", Map.of()));
+            assertThat(listed.isError()).isNotEqualTo(true);
+            assertThat(listed.content().toString()).contains("lina@example.test");
+
+            var created = mcp.callTool(new CallToolRequest("customer_create",
+                    Map.of("firstName", "Samir", "lastName", "Amrani", "email", "mcp@example.test")));
+            assertThat(created.isError()).isNotEqualTo(true);
+            assertThat(created.content().toString()).contains("mcp@example.test");
+
+            var invalid = mcp.callTool(new CallToolRequest("customer_create",
+                    Map.of("firstName", "Samir", "lastName", "Amrani", "email", "incorrect")));
+            assertThat(invalid.isError()).isTrue();
+        }
+    }
 
     @Test
     void servesDemoDataAndValidatesTheCrud() {

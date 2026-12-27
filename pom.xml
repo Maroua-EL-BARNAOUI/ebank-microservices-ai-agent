@@ -25,6 +25,7 @@
         <module>customer-service</module>
         <module>ebank-service</module>
         <module>chatbot-service</module>
+        <module>credit-service</module>
     </modules>
     <dependencyManagement>
         <dependencies>

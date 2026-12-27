@@ -11,6 +11,10 @@ spring:
       server:
         webflux:
           routes:
+            - id: credits
+              uri: lb://credit-service
+              predicates:
+                - Path=/api/credits,/api/credits/**,/api/advisor/credits,/api/advisor/credits/**
             - id: chat
               uri: ${CHATBOT_URL:http://127.0.0.1:8083}
               predicates:

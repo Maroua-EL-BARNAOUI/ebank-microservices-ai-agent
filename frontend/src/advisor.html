@@ -1,0 +1,121 @@
+<div class="workspace-title">
+    <h1>Espace conseiller</h1>
+</div>
+<nav class="tabs" aria-label="Espace conseiller">
+    <button type="button" [attr.aria-current]="tab() === 'dashboard' ? 'page' : null" (click)="select('dashboard')">Tableau de bord</button>
+    <button type="button" [attr.aria-current]="tab() === 'credits' ? 'page' : null" (click)="select('credits')">Demandes de crédit</button>
+</nav>
+@if (error()) {
+    <p class="feedback error" role="alert">{{ error() }}</p>
+}
+@if (feedback()) {
+    <p class="feedback success" role="status">{{ feedback() }}</p>
+}
+@if (tab() === 'dashboard') {
+    <section class="panel">
+        <div class="section-heading">
+            <h2>Période de dépôt</h2>
+        </div>
+        <form class="filters" (submit)="filter($event)">
+            <div>
+                <label for="from">Du</label>
+                <input id="from" name="from" type="date" [value]="from">
+            </div>
+            <div>
+                <label for="to">Au</label>
+                <input id="to" name="to" type="date" [value]="to">
+            </div>
+            <button class="primary" type="submit">Appliquer</button>
+        </form>
+        <p class="muted">Dates de dépôt incluses, en UTC.</p>
+    </section>
+
+    @if (dashboard(); as stats) {
+        <dl class="metrics">
+            <div class="panel"><dt>En attente</dt><dd>{{ stats.pending }}</dd></div>
+            <div class="panel"><dt>Acceptées</dt><dd>{{ stats.accepted }}</dd></div>
+            <div class="panel"><dt>Refusées</dt><dd>{{ stats.refused }}</dd></div>
+            <div class="panel">
+                <dt>Délai moyen de décision</dt>
+                <dd>
+                    @if (stats.averageDecisionSeconds === null) {
+                        <small>Aucune décision</small>
+                    } @else if (stats.averageDecisionSeconds < 60) {
+                        {{ stats.averageDecisionSeconds | number:'1.0-0' }} <small>s</small>
+                    } @else if (stats.averageDecisionSeconds < 3600) {
+                        {{ stats.averageDecisionSeconds / 60 | number:'1.0-1' }} <small>min</small>
+                    } @else {
+                        {{ stats.averageDecisionSeconds / 3600 | number:'1.0-1' }} <small>h</small>
+                    }
+                </dd>
+            </div>
+        </dl>
+    } @else if (!error()) {
+        <p role="status">Chargement du tableau de bord…</p>
+    }
+} @else {
+    <section class="panel">
+        <div class="section-heading">
+            <h2>Demandes reçues</h2>
+            <button class="secondary" type="button" (click)="refresh()">Actualiser</button>
+        </div>
+        @if (credits(); as requests) {
+            @if (requests.length) {
+                <div class="table-scroll">
+                    <table>
+                        <thead>
+                            <tr><th>Demande</th><th>Montant</th><th>Durée</th><th>Canal</th><th>Statut</th><th>Action</th></tr>
+                        </thead>
+                        <tbody>
+                            @for (request of requests; track request.reference) {
+                                <tr>
+                                    <td>
+                                        <strong>{{ request.submittedAt | date:'short' }}</strong>
+                                        <span class="reference">{{ request.reference }}</span>
+                                        <span class="reference muted">Client {{ request.clientId }}</span>
+                                    </td>
+                                    <td>{{ request.amount | currency:'MAD':'code':'1.2-2' }}</td>
+                                    <td>{{ request.durationMonths }} mois</td>
+                                    <td>{{ request.channel === 'TELEGRAM' ? 'Telegram' : 'Angular' }}</td>
+                                    <td><span class="status" [attr.data-status]="request.status">{{ labels[request.status] }}</span></td>
+                                    <td>
+                                        @if (request.status === 'PENDING') {
+                                            <button class="secondary" type="button" [disabled]="deciding()"
+                                                (click)="selected.set(request); feedback.set(''); error.set('')">Traiter</button>
+                                        } @else {
+                                            <span>{{ request.reason }}</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            } @else {
+                <p class="empty">Aucune demande reçue.</p>
+            }
+        } @else if (!error()) {
+            <p role="status">Chargement des demandes…</p>
+        }
+    </section>
+    @if (selected(); as request) {
+        <section class="panel decision">
+            <h2>Traiter la demande</h2>
+            <p class="reference">{{ request.reference }}</p>
+            <form (submit)="decide($event)">
+                <label for="decision">Décision</label>
+                <select id="decision" name="decision" required>
+                    <option value="">Choisir une décision</option>
+                    <option value="ACCEPTED">Accepter</option>
+                    <option value="REFUSED">Refuser</option>
+                </select>
+                <label for="reason">Motif</label>
+                <textarea id="reason" name="reason" rows="3" maxlength="500" required></textarea>
+                <div class="actions">
+                    <button class="primary" type="submit" [disabled]="deciding()">Enregistrer la décision</button>
+                    <button class="secondary" type="button" [disabled]="deciding()" (click)="selected.set(null)">Annuler</button>
+                </div>
+            </form>
+        </section>
+    }
+}

@@ -46,6 +46,20 @@ class CreditApiTest {
     }
 
     @Test
+    void issuesAndRotatesCodesOnlyForAuthenticatedClients() {
+        var client = client("client-a");
+        String route = "/api/credits/telegram-link";
+        assertThat(status(client(null).post().uri(route))).isEqualTo(401);
+        assertThat(status(client("advisor").post().uri(route))).isEqualTo(403);
+        assertThat(client.get().uri(route).retrieve().body(TelegramLinkController.LinkStatus.class).linked()).isFalse();
+        var first = client.post().uri(route).retrieve().toEntity(TelegramLinks.LinkCode.class);
+        var second = client.post().uri(route).retrieve().body(TelegramLinks.LinkCode.class);
+        assertThat(first.getHeaders().getCacheControl()).contains("no-store");
+        assertThat(first.getBody().code()).isNotEqualTo(second.code());
+        assertThat(second.expiresAt()).isAfter(java.time.OffsetDateTime.now());
+    }
+
+    @Test
     void scopesCreditAndDecidesItOnlyOnce() throws Exception {
         var alice = client("client-a");
         var bob = client("client-b");

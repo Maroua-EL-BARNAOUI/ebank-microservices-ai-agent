@@ -11,7 +11,7 @@ class CreditSecurity {
     @Bean
     SecurityFilterChain creditAccess(HttpSecurity http) throws Exception {
         return JwtAccess.configure(http, rules -> rules
-                .requestMatchers("/api/credits", "/api/credits/mine/**").hasRole("CLIENT")
+                .requestMatchers("/api/credits", "/api/credits/mine/**", "/api/credits/telegram-link").hasRole("CLIENT")
                 .requestMatchers("/api/advisor/credits/**").hasRole("CONSEILLER")).build();
     }
 }

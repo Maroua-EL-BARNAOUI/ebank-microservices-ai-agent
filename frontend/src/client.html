@@ -1,0 +1,92 @@
+<div class="workspace-title">
+    <h1>Espace client</h1>
+</div>
+<nav class="tabs" aria-label="Espace client">
+    <button type="button" [attr.aria-current]="tab() === 'credits' ? 'page' : null" (click)="select('credits')">Mes demandes</button>
+    <button type="button" [attr.aria-current]="tab() === 'telegram' ? 'page' : null" (click)="select('telegram')">Telegram</button>
+    <button type="button" [attr.aria-current]="tab() === 'notifications' ? 'page' : null" (click)="select('notifications')">Notifications</button>
+</nav>
+@if (error()) {
+    <p class="feedback error" role="alert">{{ error() }}</p>
+}
+@switch (tab()) {
+    @case ('credits') {
+        <div class="credit-layout">
+            <section class="panel">
+                <h2>Nouvelle demande</h2>
+                <form #creditForm (submit)="review($event)">
+                    <label for="amount">Montant en MAD</label>
+                    <input id="amount" name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required>
+                    <label for="duration">Durée en mois</label>
+                    <input id="duration" name="durationMonths" type="number" min="1" max="360" step="1" required>
+                    <button type="submit" class="primary" [disabled]="submitting()">Vérifier ma demande</button>
+                </form>
+                @if (pending(); as input) {
+                    <div class="review">
+                        <h3>Confirmer le dépôt</h3>
+                        <p>{{ input.amount | currency:'MAD':'code':'1.2-2' }} sur {{ input.durationMonths }} mois</p>
+                        <div class="actions">
+                            <button type="button" class="primary" (click)="submit(creditForm)" [disabled]="submitting()">Confirmer</button>
+                            <button type="button" class="secondary" (click)="pending.set(null)" [disabled]="submitting()">Annuler</button>
+                        </div>
+                    </div>
+                }
+                @if (created(); as request) {
+                    <div class="feedback success" role="status">
+                        Demande déposée. Votre référence
+                        <strong class="reference">{{ request.reference }}</strong>
+                    </div>
+                }
+            </section>
+            <section class="panel">
+                <div class="section-heading">
+                    <h2>Historique des demandes</h2>
+                    <button type="button" class="secondary" (click)="reload()">Actualiser</button>
+                </div>
+                @if (credits(); as requests) {
+                    <ul class="requests">
+                        @for (request of requests; track request.reference) {
+                            <li>
+                                <div class="request-top">
+                                    <strong>{{ request.amount | currency:'MAD':'code':'1.2-2' }}</strong>
+                                    <span class="status" [attr.data-status]="request.status">{{ labels[request.status] }}</span>
+                                </div>
+                                <p>{{ request.durationMonths }} mois · {{ request.channel === 'TELEGRAM' ? 'Telegram' : 'Angular' }} · {{ request.submittedAt | date:'mediumDate' }}</p>
+                                <span class="reference">{{ request.reference }}</span>
+                                @if (request.reason) {
+                                    <p><strong>Motif</strong> {{ request.reason }}</p>
+                                    <p>Décision le {{ request.decidedAt | date:'short' }}</p>
+                                }
+                            </li>
+                        } @empty {
+                            <li class="empty">Aucune demande pour le moment.</li>
+                        }
+                    </ul>
+                } @else if (!error()) {
+                    <p role="status">Chargement des demandes…</p>
+                }
+            </section>
+        </div>
+    }
+    @case ('telegram') {
+        <section class="panel narrow">
+            <h2>Association Telegram</h2>
+            @if (linked() === true) {
+                <p class="feedback success" role="status">Votre compte Telegram est associé.</p>
+            } @else if (linked() === false) {
+                <p>Associez votre compte pour déposer une demande depuis une conversation privée avec le bot E-Bank.</p>
+                <button type="button" class="primary" [disabled]="linking()" (click)="issueLink()">Générer un code</button>
+                @if (link(); as code) {
+                    <div class="review">
+                        <p>Envoyez cette commande au bot en privé avant {{ code.expiresAt | date:'shortTime' }}.</p>
+                        <code class="reference">/lier {{ code.code }}</code>
+                    </div>
+                }
+            }
+            <button type="button" class="secondary" (click)="refreshLink()">Actualiser le statut</button>
+        </section>
+    }
+    @case ('notifications') {
+        <section class="panel"><h2>Notifications</h2><p>Le service de notifications sera disponible à l’étape Kafka.</p></section>
+    }
+}

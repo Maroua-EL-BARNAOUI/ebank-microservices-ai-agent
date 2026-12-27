@@ -1,5 +1,20 @@
 name: ebank-demo
 services:
+  credit-db:
+    image: postgres:17.9-bookworm
+    ports:
+      - "127.0.0.1:5434:5432"
+    environment:
+      POSTGRES_DB: credit
+      POSTGRES_USER: credit
+      POSTGRES_PASSWORD: ${CREDIT_DB_PASSWORD:?Renseigner CREDIT_DB_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U credit -d credit"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    volumes:
+      - credit_data:/var/lib/postgresql/data
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
     command: ["start-dev", "--import-realm"]
@@ -17,4 +32,5 @@ services:
       - ./infra/keycloak:/opt/keycloak/data/import:ro
       - keycloak_data:/opt/keycloak/data
 volumes:
+  credit_data:
   keycloak_data:

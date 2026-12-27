@@ -1,5 +1,6 @@
 package ma.ebank.credit;
 
+import jakarta.validation.Validator;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -17,22 +18,39 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 class CreditService {
     private final JdbcClient db;
+    private final Validator validation;
     private final Clock clock = Clock.systemUTC();
 
-    CreditService(JdbcClient db) {
+    CreditService(JdbcClient db, Validator validation) {
         this.db = db;
+        this.validation = validation;
     }
 
     @Transactional
-    public CreditRequest submit(String client, CreditForm form, CreditRequest.Channel channel) {
-        return db.sql("""
-                INSERT INTO credit_request (reference, client_id, amount, duration_months, channel, status, submitted_at)
-                VALUES (:reference, :client, :amount, :duration, :channel, 'PENDING', :now)
+    public CreditRequest submit(String client, CreditForm form, CreditRequest.Channel channel, UUID submissionId) {
+        if (!validation.validate(form).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Montant ou durée invalide.");
+        }
+        var created = db.sql("""
+                INSERT INTO credit_request (reference, client_id, amount, duration_months, channel, status, submitted_at, submission_id)
+                VALUES (:reference, :client, :amount, :duration, :channel, 'PENDING', :now, :submission)
+                ON CONFLICT (submission_id) DO NOTHING
                 RETURNING *
                 """)
                 .param("reference", UUID.randomUUID()).param("client", client).param("amount", form.amount())
                 .param("duration", form.durationMonths()).param("channel", channel.name())
-                .param("now", OffsetDateTime.now(clock)).query(CreditService::request).single();
+                .param("now", OffsetDateTime.now(clock)).param("submission", submissionId)
+                .query(CreditService::request).optional();
+        if (created.isPresent()) {
+            return created.get();
+        }
+        return db.sql("""
+                SELECT * FROM credit_request WHERE submission_id = :submission AND client_id = :client
+                    AND amount = :amount AND duration_months = :duration AND channel = :channel
+                """).param("submission", submissionId).param("client", client)
+                .param("amount", form.amount()).param("duration", form.durationMonths()).param("channel", channel.name())
+                .query(CreditService::request).optional().orElseThrow(() ->
+                        new ResponseStatusException(HttpStatus.CONFLICT, "La confirmation a déjà été utilisée."));
     }
 
     List<CreditRequest> mine(String client) {

@@ -12,6 +12,7 @@ class CreditSecurity {
     SecurityFilterChain creditAccess(HttpSecurity http) throws Exception {
         return JwtAccess.configure(http, rules -> rules
                 .requestMatchers("/api/credits", "/api/credits/mine/**", "/api/credits/telegram-link").hasRole("CLIENT")
+                .requestMatchers("/mcp", "/internal/telegram/**").hasRole("BANK_BOT")
                 .requestMatchers("/api/advisor/credits/**").hasRole("CONSEILLER")).build();
     }
 }

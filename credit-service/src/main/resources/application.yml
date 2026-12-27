@@ -6,6 +6,12 @@ spring:
     name: credit-service
   config:
     import: [classpath:ebank-security.yml, 'optional:file:./.env[.properties]']
+  ai:
+    mcp:
+      server:
+        name: credit-service
+        protocol: STREAMABLE
+        type: SYNC
   datasource:
     url: ${CREDIT_DB_URL:jdbc:postgresql://127.0.0.1:5434/credit}
     username: ${CREDIT_DB_USER:credit}

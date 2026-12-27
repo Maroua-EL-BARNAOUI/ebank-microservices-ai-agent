@@ -1,139 +1,184 @@
-# E-bank avec microservices et agent conversationnel
+# E-Bank
 
-Projet de démonstration en Java 21. Les clients et les comptes ont chacun leur base H2 en mémoire. Utiliser des identités fictives pour les tests, y compris dans les messages envoyés au modèle.
+Application de démonstration pour déposer et suivre des demandes de crédit depuis Angular ou Telegram. Utilisez des comptes et des données fictifs.
 
-## Architecture et ports
+## Démarrage local
 
-| Service | Adresse locale | Rôle |
+Prérequis. Java 21, Maven 3.6.3 ou supérieur, Node.js 24.15 avec npm et Docker Compose v2. Exécutez les commandes Java depuis la racine du dépôt.
+
+1. Copiez `.env.example` vers `.env`. Donnez une valeur distincte à chaque mot de passe et secret de service. Renseignez `OPENAI_API_KEY` pour le chatbot et les jetons des bots que vous souhaitez activer.
+2. Démarrez Kafka, Keycloak et les deux bases PostgreSQL.
+
+   ```sh
+   docker compose up -d --wait
+   mvn verify
+   ```
+
+3. Lancez les services ci-dessous dans des terminaux séparés. Démarrez Eureka en premier et attendez que les trois serveurs MCP écoutent sur leurs ports avant de lancer le chatbot.
+
+   ```sh
+   java -jar discovery-service/target/discovery-service-1.0.0-SNAPSHOT.jar
+   java -jar customer-service/target/customer-service-1.0.0-SNAPSHOT.jar --spring.profiles.active=demo
+   java -jar ebank-service/target/ebank-service-1.0.0-SNAPSHOT.jar
+   java -jar credit-service/target/credit-service-1.0.0-SNAPSHOT.jar
+   java -jar notification-service/target/notification-service-1.0.0-SNAPSHOT.jar
+   java -jar gateway-service/target/gateway-service-1.0.0-SNAPSHOT.jar
+   java -jar chatbot-service/target/chatbot-service-1.0.0-SNAPSHOT.jar
+   ```
+
+4. Lancez Angular et ouvrez [E-Bank](http://localhost:4200/). Les routes `/api/**` passent par le proxy Angular vers la Gateway. Si une route renvoie temporairement 503, attendez la mise à jour des registres Eureka.
+
+   ```sh
+   cd frontend
+   npm ci
+   npm start
+   ```
+
+| Composant | Port | Accès |
+| --- | ---: | --- |
+| Angular | 4200 | [Interface E-Bank](http://localhost:4200/) |
+| Keycloak | 8090 | [Console](http://localhost:8090/admin/) et realm `ebank` |
+| Eureka | 8761 | [Registre](http://127.0.0.1:8761/) |
+| Gateway | 8080 | API publiques de l’application, avec jeton d’accès |
+| Clients | 8081 | [Swagger UI](http://127.0.0.1:8081/swagger-ui/index.html) et `/mcp` |
+| Comptes | 8082 | [Swagger UI](http://127.0.0.1:8082/swagger-ui/index.html) et `/mcp` |
+| Chatbot | 8083 | `POST /api/chat`, également accessible via la Gateway |
+| Crédit | 8084 | Crédit, association Telegram et `/mcp` interne |
+| Notifications | 8085 | Notifications par client |
+| PostgreSQL crédit et notifications | 5434, 5435 | Une base et un volume par service |
+| Kafka | 9092 | Broker KRaft de démonstration |
+
+### Comptes importés
+
+| Compte | Rôle | Mot de passe |
 | --- | --- | --- |
-| `discovery-service` | [127.0.0.1:8761](http://127.0.0.1:8761/) | Registre Eureka |
-| `gateway-service` | [127.0.0.1:8080](http://127.0.0.1:8080/api/customers) | Routage des API métier via Eureka avec `lb://` |
-| `customer-service` | [127.0.0.1:8081](http://127.0.0.1:8081/swagger-ui/index.html) | CRUD clients, Swagger UI et MCP |
-| `ebank-service` | [127.0.0.1:8082](http://127.0.0.1:8082/swagger-ui/index.html) | Comptes, opérations, Swagger UI et MCP |
-| `chatbot-service` | `127.0.0.1:8083` | Spring AI, OpenAI, client MCP, REST, Telegram et Discord |
+| `client.demo` | CLIENT | `DEMO_CLIENT_PASSWORD` |
+| `client.second` | CLIENT | `DEMO_OTHER_PASSWORD` |
+| `conseiller.demo` | CONSEILLER | `DEMO_ADVISOR_PASSWORD` |
+| `admin` | Administration de Keycloak | `KEYCLOAK_ADMIN_PASSWORD` |
+
+Le realm est importé au premier démarrage. Pour changer les mots de passe après l’import, utilisez la console d’administration. Le portail utilise Authorization Code avec PKCE S256. Les API valident la signature du jeton, l’émetteur, l’audience `ebank-api` et les rôles. Les demandes et les notifications appartiennent au sujet `sub` du jeton vérifié. Les accès historiques aux clients et aux comptes demandent le rôle CONSEILLER. Feign et le chatbot utilisent leurs comptes de service Keycloak.
+
+### Variables
+
+| Variable | Usage |
+| --- | --- |
+| `BANK_CLIENT_SECRET`, `CHATBOT_CLIENT_SECRET` | Identifiants confidentiels des comptes de service |
+| `CREDIT_DB_PASSWORD`, `NOTIFICATION_DB_PASSWORD` | Mots de passe des deux bases PostgreSQL |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | Chat Spring AI. Modèle par défaut `gpt-5.4-mini` |
+| `TELEGRAM_BOT_TOKEN` | Long polling Telegram et parcours de crédit |
+| `TELEGRAM_ALLOWED_IDS` | Liste d’identifiants autorisés pour les outils bancaires historiques dans Telegram |
+| `DISCORD_BOT_TOKEN`, `DISCORD_ALLOWED_IDS` | Bot Discord et liste d’utilisateurs autorisés en message privé |
+| `OIDC_ISSUER`, `OIDC_JWKS` | Surcharges de la configuration JWT. Émetteur local `http://localhost:8090/realms/ebank` |
+| `KAFKA_BOOTSTRAP_SERVERS`, `EBANK_CREDIT_TOPIC`, `KAFKA_NOTIFICATION_GROUP` | Broker, topic et groupe décrits ci-dessous |
+| `MCP_REQUEST_TIMEOUT` | Délai des requêtes MCP du chatbot, `30s` par défaut |
+
+Les services Java acceptent les variables d’environnement et le fichier local `.env` au format `CLE=valeur`. Les fichiers d’exemple et le realm importé contiennent des références aux variables. Les volumes du Compose conservent les crédits, les associations, les notifications et les données Kafka après un redémarrage. Le profil `demo` remplit la base H2 en mémoire du service client avec deux profils bancaires fictifs.
+
+## Architecture
 
 ```mermaid
 flowchart LR
-    HTTP[Client REST] --> G[Gateway]
-    G --> C[Customer Service]
-    G --> B[Ebank Service]
-    G -. découverte .-> E[Eureka]
-    C -. enregistrement .-> E
-    B -. enregistrement et découverte .-> E
-    B -->|OpenFeign et Resilience4J| C
-    C --> CH[(H2 clients)]
-    B --> BH[(H2 comptes et opérations)]
-    CANAUX[REST Chat · Telegram · Discord] --> A[Chatbot Service]
-    A --> O[OpenAI]
-    A -->|MCP| C
-    A -->|MCP| B
+    C[Client et conseiller] --> A[Angular]
+    U[Client Telegram] --> T[Bot Telegram privé]
+    A <-->|Authorization Code avec PKCE| K[Keycloak]
+    A -->|Jeton utilisateur| G[Spring Cloud Gateway]
+    G -->|Dépôt Angular et décisions| R[credit-service]
+    G -->|Notifications du client| N[notification-service]
+    G -->|Chat REST conseiller| H[chatbot-service]
+    G --> V[customer-service]
+    G --> B[ebank-service]
+    B -->|OpenFeign avec fallback Resilience4J| V
+    E[Eureka] -. découverte .-> G
+    R -. enregistrement .-> E
+    N -. enregistrement .-> E
+    V -. enregistrement .-> E
+    B -. enregistrement .-> E
+    T -->|Montant, durée, confirmation| H
+    D[Discord privé] --> H
+    H -->|Chat général| O[OpenAI]
+    H -->|Vérifier et associer Telegram| R
+    H -->|MCP dépôt confirmé et suivi| R
+    H -->|MCP bancaire historique| B
+    H -->|MCP clients historique| V
+    H -->|Jeton de service| K
+    B -->|Jeton de service| K
+    R -->|Demande et événement dans la même transaction| P[(PostgreSQL crédit et outbox)]
+    P -->|Relais après commit| F[Kafka]
+    F -->|Événements de décision| N
+    N -->|Insertion unique par eventId| Q[(PostgreSQL notifications)]
 ```
 
-Versions fixées dans le réacteur Maven.
+## Crédit, Telegram et Kafka
 
-- Java 21 et Spring Boot 4.0.9. [Prérequis Spring Boot 4.0](https://docs.spring.io/spring-boot/4.0/system-requirements.html).
-- Spring Cloud 2025.1.4, basé sur Spring Boot 4.0.9. [Annonce Spring Cloud 2025.1.4](https://spring.io/blog/2026/10/23/spring-cloud-2025-1-4-has-been-released/).
-- Spring AI 2.0.4 pour Spring Boot 4.0/4.1. [Compatibilité Spring AI 2.0](https://spring.io/blog/2026/06/12/spring-ai-2-0-0-GA-available-now/), [version 2.0.4](https://spring.io/blog/2026/12/18/spring-ai-2-1-1-and-2-0-4-available-now/).
-- springdoc-openapi 3.0.3 et JDA 6.6.0. [Matrice springdoc](https://springdoc.org/#what-is-the-compatibility-matrix-of-springdoc-openapi-with-spring-boot), [version JDA](https://github.com/discord-jda/JDA/releases/tag/v6.6.0).
+Le crédit accepte des montants de 0,01 à 999 999 999,99 MAD et des durées de 1 à 360 mois. Une demande commence **En attente**. Le conseiller peut l’accepter ou la refuser une fois avec un motif. Le tableau de bord filtre sur la date de dépôt, avec les deux bornes incluses en UTC. La moyenne concerne les demandes décidées dans la sélection.
 
-## Configuration
+Dans Telegram, créez un bot avec [BotFather](https://core.telegram.org/bots/tutorial#obtain-your-bot-token) et renseignez `TELEGRAM_BOT_TOKEN`. Lancez une seule instance de long polling. Dans Angular, le client ouvre l’onglet **Telegram** et génère un code. Il envoie `/lier CODE` au bot en privé dans les dix minutes. Un nouveau code remplace un code encore inutilisé. Un identifiant Telegram ne peut appartenir qu’à un seul compte client.
 
-Installer un JDK 21 et Maven 3.6.3 ou supérieur. Pour le chatbot, définir les variables d'environnement ou copier `.env.example` vers `.env` à la racine. Le format du fichier est `CLE=valeur` sans guillemets.
+- `/credit` demande le montant et la durée, puis affiche la commande `CONFIRMER CODE`. Le code expire au bout de cinq minutes. `/annuler` abandonne l’échange. Après confirmation, le service utilise l’identité Telegram issue du message privé, résout le lien côté crédit et renvoie la référence. Une nouvelle tentative avec le même code conserve le même identifiant de dépôt.
+- `/statut` affiche les dix demandes les plus récentes du client associé, y compris celles déposées sur Angular. `/statut RÉFÉRENCE` consulte une demande précise du même client.
+- Pour le chat bancaire historique sur Telegram, configurez aussi `TELEGRAM_ALLOWED_IDS`. Configurez Discord avec un bot de test et `DISCORD_ALLOWED_IDS`. Les outils historiques fonctionnent en conversation privée pour les identifiants autorisés. [Configuration Discord](https://docs.discord.com/developers/quick-start/getting-started).
 
-| Variable | Valeur ou rôle |
+Kafka utilise `127.0.0.1:9092` depuis le poste et `kafka:29092` dans Compose. Le service crédit crée `ebank.credit.events.v1` avec trois partitions et une réplique en local. Le groupe `ebank-notifications-v1` reprend sur son dernier offset. Les événements sont `CREDIT_CREATED` et `CREDIT_DECIDED`, avec la référence UUID comme clé de partition et un `eventId` UUID distinct par événement. Le relais envoie après validation de la transaction et attend l’accusé de réception Kafka avant de marquer l’événement publié. Un envoi peut être rejoué. La base des notifications possède une clé primaire sur `event_id` et le consommateur confirme l’offset après l’écriture.
+
+```sh
+docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --describe --topic ebank.credit.events.v1
+docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:29092 --describe --group ebank-notifications-v1
+```
+
+### API et vérifications
+
+| Rôle | Méthode et route Gateway |
 | --- | --- |
-| `OPENAI_API_KEY` | Clé requise pour démarrer le chatbot avec OpenAI |
-| `OPENAI_MODEL` | Modèle de chat avec appel d'outils, `gpt-5.4-mini` par défaut |
-| `OPENAI_BASE_URL` | `https://api.openai.com` par défaut |
-| `TELEGRAM_BOT_TOKEN` | Jeton Telegram, requis pour activer ce bot |
-| `TELEGRAM_ALLOWED_IDS` | Identifiants utilisateur numériques autorisés, séparés par des virgules |
-| `DISCORD_BOT_TOKEN` | Jeton Discord, requis pour activer ce bot |
-| `DISCORD_ALLOWED_IDS` | Identifiants utilisateur numériques autorisés, séparés par des virgules |
-| `CUSTOMER_MCP_URL` | URL de base MCP clients, `http://127.0.0.1:8081` par défaut |
-| `BANK_MCP_URL` | URL de base MCP comptes, `http://127.0.0.1:8082` par défaut |
-| `EUREKA_URL` | Variable des services métier et de la Gateway, `http://127.0.0.1:8761/eureka/` par défaut |
-| `CUSTOMER_SERVICE_URL` | URL directe facultative du service client pour les tests de Feign. Vide par défaut, ce qui active la résolution via Eureka |
+| CLIENT | `POST /api/credits` avec `amount` et `durationMonths` |
+| CLIENT | `GET /api/credits/mine`, `GET /api/credits/mine/{reference}` |
+| CLIENT | `GET /api/credits/telegram-link`, `POST /api/credits/telegram-link` |
+| CLIENT | `GET /api/notifications` |
+| CONSEILLER | `GET /api/advisor/credits`, `GET /api/advisor/credits/dashboard?from=AAAA-MM-JJ&to=AAAA-MM-JJ` |
+| CONSEILLER | `POST /api/advisor/credits/{reference}/decision` avec `decision` (`ACCEPTED` ou `REFUSED`) et `reason` |
+| CONSEILLER | `POST /api/chat` avec `message` et, pour reprendre un échange, `conversationId` |
 
-L'accès OpenAI doit permettre le modèle configuré. Les jetons restent dans l'environnement local. Chaque bot s'active lorsque son jeton et au moins un identifiant valide sont configurés. Les bots répondent uniquement aux messages privés des utilisateurs de leur liste.
+accès’accès de conseiller issu du flux Keycloak. Dans Swagger UI, collez le même jeton dans **Authorize**. Pour MCP, ouvrez un client Streamable HTTP avec l’en-tête `Authorization: Bearer …`. Essayez `customer_list` à `http://127.0.0.1:8081/mcp` et `bank_get` à `http://127.0.0.1:8082/mcp` après création d’un compte. Les écritures via le chat bancaire demandent une confirmation dans la conversation d’origine. Les tests Java utilisent aussi le client MCP pour vérifier le serveur de crédit avec un jeton de service.
 
-Les services écoutent sur l'interface locale. Les API métier et MCP sont des accès directs de test et exécutent immédiatement les écritures. Le chatbot ajoute sa confirmation sur chacun de ses trois canaux. Le profil `demo` initialise deux clients fictifs dans `customer-service`. Les données H2 disparaissent au redémarrage du service qui les héberge. Supprimer un client conserve l'identifiant de référence et l'historique de ses comptes existants.
+### Scénarios avec données fictives
 
-## Démarrage
+1. Connectez `client.demo`, déposez un crédit sur Angular puis associez Telegram et déposez-en un second avec `/credit`. Vérifiez deux références et deux canaux.
+2. Connectez `conseiller.demo`, traitez la demande Telegram avec un motif, puis comparez le tableau de bord et l’historique de `client.demo`.
+3. Connectez `client.second`. La lecture par référence appartenant au premier client renvoie 404. Un jeton CLIENT reçoit 403 sur la décision et le tableau de bord.
+4. Commencez `/credit` et interrompez l’échange avant confirmation. Vérifiez l’absence de création. Rejouez une confirmation réussie et vérifiez l’unicité de la demande.
+5. Arrêtez le processus `notification-service`, prenez une décision, puis relancez le service. Actualisez l’onglet **Notifications** du client.
+6. Rejouez sur Kafka le JSON d’une décision déjà traitée avec le même `eventId` et la même clé. Le client conserve une seule notification.
+7. Envoyez `/statut` puis `/statut RÉFÉRENCE` depuis un compte associé. Une référence appartenant à un autre client est refusée.
 
-Exécuter depuis la racine du dépôt.
+Pour exécuter les tests PostgreSQL et Kafka en plus du socle, laissez Compose démarré et exportez les variables suivantes dans le terminal Maven. Utilisez les deux mots de passe déclarés dans `.env`. Les tests créent des schémas dédiés et, pour les notifications, leur propre topic et groupe Kafka.
 
-```sh
+```powershell
+$config = ConvertFrom-StringData (Get-Content .env -Raw)
+$env:CREDIT_DB_PASSWORD = $config.CREDIT_DB_PASSWORD
+$env:NOTIFICATION_DB_PASSWORD = $config.NOTIFICATION_DB_PASSWORD
+$env:CREDIT_TEST_DB_URL = 'jdbc:postgresql://127.0.0.1:5434/credit'
+$env:NOTIFICATION_TEST_DB_URL = 'jdbc:postgresql://127.0.0.1:5435/notifications'
 mvn verify
+cd frontend
+npm run build
 ```
 
-Exécuter chaque commande dans un terminal distinct. Attendre que le service écoute avant de passer au suivant.
+## Captures
 
-```sh
-java -jar discovery-service/target/discovery-service-1.0.0-SNAPSHOT.jar
-java -jar customer-service/target/customer-service-1.0.0-SNAPSHOT.jar --spring.profiles.active=demo
-java -jar ebank-service/target/ebank-service-1.0.0-SNAPSHOT.jar
-java -jar gateway-service/target/gateway-service-1.0.0-SNAPSHOT.jar
-java -jar chatbot-service/target/chatbot-service-1.0.0-SNAPSHOT.jar
-```
+Les captures ci-dessous proviennent de l’application locale avec les comptes fictifs importés.
 
-Attendre l'apparition de `CUSTOMER-SERVICE` et `EBANK-SERVICE` dans [Eureka](http://127.0.0.1:8761/) et la mise à jour du registre de la Gateway. Pour tester uniquement les API métier, les quatre premières commandes suffisent.
+| Espace client | Traitement conseiller |
+| --- | --- |
+| ![Dépôt et historique du client](docs/screenshots/espace-client.png) | ![Traitement d’une demande](docs/screenshots/traitement-conseiller.png) |
 
-## API métier
+| Tableau de bord | Notifications |
+| --- | --- |
+| ![Tableau de bord conseiller](docs/screenshots/tableau-de-bord.png) | ![Notifications visibles après reprise](docs/screenshots/notifications.png) |
 
-Utiliser la Gateway sur le port 8080. Consulter les contrats détaillés dans Swagger UI pour [les clients](http://127.0.0.1:8081/swagger-ui/index.html) et [les comptes](http://127.0.0.1:8082/swagger-ui/index.html).
+Les échanges Telegram ont été vérifiés dans les tests de conversation et via le serveur MCP avec PostgreSQL. La capture d’un échange sur Telegram et les essais sur les services externes Telegram, Discord et OpenAI restent à réaliser avec les jetons appropriés.
 
-| Méthode | Route | Corps ou paramètres |
-| --- | --- | --- |
-| GET, POST | `/api/customers` | POST avec `firstName`, `lastName`, `email` |
-| GET, PUT, DELETE | `/api/customers/{id}` | PUT avec les trois champs du client |
-| GET, POST | `/api/accounts` | GET avec `?customerId=1`, POST avec `{"customerId":1}` |
-| GET | `/api/accounts/{id}` | UUID du compte |
-| GET | `/api/accounts/{id}/customer` | Charge le client associé via Feign |
-| POST | `/api/accounts/{id}/credit`, `/api/accounts/{id}/debit` | `{"amount":25.50}` |
-| POST | `/api/transfers` | `sourceId`, `destinationId`, `amount` |
-| GET | `/api/accounts/{id}/operations` | `page=0&size=20` par défaut, taille maximale 100 |
+## Versions
 
-Les opérations utilisent des MAD, avec des montants strictement positifs et au plus deux décimales. Une erreur de validation renvoie HTTP 400. Un e-mail déjà utilisé, un solde insuffisant ou un dépassement de capacité renvoie HTTP 409. Un virement effectue les deux écritures et enregistre les deux mouvements dans la même transaction. Les deux mouvements partagent un `transferId`. En cas d'indisponibilité du service client, les requêtes qui ont besoin de lui renvoient HTTP 503 et les consultations locales des comptes restent disponibles.
-
-## Accès Keycloak
-
-Copier `.env.example` vers `.env` et attribuer des valeurs distinctes aux trois mots de passe de démonstration, au mot de passe administrateur et aux deux secrets de service. Exécuter `docker compose up -d keycloak`. Le realm `ebank` importe `client.demo`, `client.second` et `conseiller.demo`. Les mots de passe proviennent respectivement de `DEMO_CLIENT_PASSWORD`, `DEMO_OTHER_PASSWORD` et `DEMO_ADVISOR_PASSWORD`.
-
-Démarrer l’interface avec `cd frontend`, `npm ci` puis `npm start` et ouvrir http://localhost:4200/. Le client public `ebank-web` utilise Authorization Code avec PKCE S256. Les services vérifient l’émetteur, la signature et l’audience `ebank-api`. Les API bancaires historiques et le chat REST sont réservés au rôle CONSEILLER. L’outil **Authorize** de Swagger UI accepte le jeton d’accès du conseiller. Les tests des API et des outils doivent fournir un en-tête `Authorization: Bearer …`.
-
-## MCP et chatbot
-
-Connecter un client MCP compatible Streamable HTTP à `http://127.0.0.1:8081/mcp` puis à `http://127.0.0.1:8082/mcp`. Dans Postman, créer une requête **MCP**, choisir **Streamable HTTP**, se connecter puis lancer la liste des outils. Essayer `customer_list {}`, puis `customer_get {"id":1}`. Après avoir créé un compte via REST, essayer `bank_get {"id":"UUID_DU_COMPTE"}` et `bank_history {"id":"UUID_DU_COMPTE","page":0,"size":20}`. Les outils MCP monétaires attendent une chaîne décimale, par exemple `"25.50"`. [Client MCP dans Postman](https://learning.postman.com/docs/use/send-requests/protocols/mcp-requests/create).
-
-Envoyer une première requête à `POST http://127.0.0.1:8083/api/chat` avec ce JSON.
-
-```json
-{"message":"Donne-moi les clients de démonstration."}
-```
-
-Réutiliser le `conversationId` de la réponse dans le JSON des tours suivants. Sans cet identifiant, le service ouvre une nouvelle conversation. La mémoire accepte jusqu'à 20 messages par conversation. Elle est en mémoire et expire après une heure d'inactivité ou au redémarrage. Pour Telegram et Discord, la conversation est rattachée au canal privé et à l'identifiant de l'utilisateur.
-
-Pour une modification, demander par exemple de créditer de 10,25 MAD un compte en donnant son UUID. La réponse `CONFIRMATION_REQUIRED` récapitule l'opération exacte et ses paramètres. Envoyer `CONFIRMER <code>` dans la même conversation, dans un délai de cinq minutes. `ANNULER` ou un nouveau message ordinaire efface la proposition. Le code est à usage unique et le chatbot n'effectue aucun nouvel appel si le même code est rejoué. La confirmation déclenche le même outil MCP avec les paramètres affichés. Si le réseau coupe pendant l'écriture, consulter le solde ou l'historique avant de soumettre une nouvelle demande.
-
-## Création des bots
-
-### Telegram
-
-1. Dans Telegram, ouvrir [@BotFather](https://t.me/BotFather) et lancer `/newbot`. Renseigner `TELEGRAM_BOT_TOKEN`.
-2. Envoyer un premier message privé au bot. Avant de lancer le chatbot, appeler `getUpdates` avec le jeton depuis le poste local et relever `message.from.id` de son propre message. Configurer `TELEGRAM_ALLOWED_IDS` avec cet identifiant. [Création d'un bot et récupération du jeton](https://core.telegram.org/bots/tutorial#obtain-your-bot-token), [méthode getUpdates](https://core.telegram.org/bots/api#getupdates).
-3. Démarrer le chatbot puis envoyer `/start` au bot en privé. Garder une seule instance en long polling et désactiver tout webhook précédemment configuré sur ce bot.
-
-### Discord
-
-1. Créer une application dans le [portail développeur Discord](https://discord.com/developers/applications). Dans **Bot**, générer le jeton et renseigner `DISCORD_BOT_TOKEN`.
-2. Installer le bot sur un serveur de test avec la portée `bot`. Dans le client Discord, activer le mode développeur, copier son propre identifiant utilisateur et le placer dans `DISCORD_ALLOWED_IDS`. [Installation d'une application Discord](https://docs.discord.com/developers/quick-start/getting-started).
-3. Démarrer le chatbot puis envoyer un message privé au bot depuis un compte de la liste. Configurer les paramètres de confidentialité du serveur Discord pour permettre les messages privés.
-
-## Tests
-
-La vérification locale a exécuté 18 tests Maven et les 27 requêtes de la collection Postman avec 47 assertions. Le parcours du chatbot a utilisé un serveur OpenAI simulé.
-
-- `mvn verify` lance les tests JUnit. Ils couvrent le CRUD, la validation, les soldes, les débits concurrents, le rollback de virement, l'arrêt du serveur client, le circuit breaker et les appels aux deux serveurs MCP depuis un client Java. Les tests du chatbot couvrent les écritures en attente, le refus des codes provenant d'une autre conversation, l'expiration, l'annulation, le rejeu, la mémoire et les listes d'accès.
-- Importer [la collection Postman](postman/ebank.postman_collection.json). Exécuter **Parcours métier** avec le profil `demo`. Exécuter **Agent OpenAI** ensuite avec le chatbot démarré et une clé configurée.
-- Pour vérifier le fallback à la main, créer d'abord un compte et relever son UUID. Arrêter `customer-service`. Consulter `/api/accounts/{id}/customer` et vérifier HTTP 503. Consulter `/api/accounts/{id}` et vérifier HTTP 200 avec le même solde.
-- Pour vérifier les intégrations réelles, lancer une lecture et un crédit via OpenAI, puis refaire le scénario en message privé sur Telegram et Discord. Vérifier le solde avant et après confirmation, rejouer le code et essayer depuis un compte absent de la liste d'autorisation. Tester aussi une seconde conversation REST sans `conversationId` et vérifier que son historique est indépendant.
+- Java 21, Spring Boot 4.0.9, Spring Cloud 2025.1.4 et Spring AI 2.0.4. [Prérequis Spring Boot](https://docs.spring.io/spring-boot/4.0/system-requirements.html), [Spring Cloud](https://spring.io/blog/2026/10/23/spring-cloud-2025-1-4-has-been-released/), [Spring AI](https://spring.io/blog/2026/12/18/spring-ai-2-1-1-and-2-0-4-available-now/).
+- Angular 21.2.15 avec TypeScript 5.9.3, Keycloak 26.8.3 et `keycloak-js` 26.2.5. [Compatibilité Angular](https://angular.dev/reference/versions), [Keycloak](https://www.keycloak.org/2026/12/keycloak-2683-released), [adaptateur JavaScript](https://github.com/keycloak/keycloak-js/releases/tag/26.2.5).
+- PostgreSQL 17.9 et Kafka 4.2.2. [PostgreSQL](https://www.postgresql.org/docs/release/17.9/), [Kafka](https://kafka.apache.org/42/getting-started/quickstart/).

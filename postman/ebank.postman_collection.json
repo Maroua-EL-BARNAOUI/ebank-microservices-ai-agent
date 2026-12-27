@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "E-bank microservices",
-    "description": "Lancer le parcours métier avec le profil demo. Démarrer le chatbot et configurer OpenAI avant d'exécuter le dossier Agent OpenAI.",
+    "description": "Renseigner advisorToken dans un environnement local avec un jeton Keycloak de conseiller. Lancer le parcours métier avec le profil demo. Démarrer le chatbot et configurer OpenAI pour le dossier Agent OpenAI.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -1061,12 +1061,16 @@
   ],
   "variable": [
     {
+      "key": "advisorToken",
+      "value": ""
+    },
+    {
       "key": "baseUrl",
       "value": "http://127.0.0.1:8080"
     },
     {
       "key": "chatUrl",
-      "value": "http://127.0.0.1:8083"
+      "value": "http://127.0.0.1:8080"
     },
     {
       "key": "demoId_num",
@@ -1104,5 +1108,15 @@
       "key": "beforeCredit",
       "value": ""
     }
-  ]
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{advisorToken}}",
+        "type": "string"
+      }
+    ]
+  }
 }

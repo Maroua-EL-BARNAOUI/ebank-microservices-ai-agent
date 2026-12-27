@@ -22,18 +22,20 @@ class TelegramBot implements ApplicationRunner {
     private static final Logger LOG = LoggerFactory.getLogger(TelegramBot.class);
     private final BotSettings.Channel settings;
     private final BotMessages messages;
+    private final TelegramCreditFlow credits;
     private final JsonMapper json;
     private Thread polling;
 
-    TelegramBot(BotSettings settings, BotMessages messages, JsonMapper json) {
+    TelegramBot(BotSettings settings, BotMessages messages, TelegramCreditFlow credits, JsonMapper json) {
         this.settings = settings.telegram();
         this.messages = messages;
+        this.credits = credits;
         this.json = json;
     }
 
     @Override
     public void run(ApplicationArguments args) {
-        if (settings.enabled()) {
+        if (!settings.token().isBlank()) {
             polling = Thread.ofVirtual().name("telegram-polling").start(this::poll);
         }
     }
@@ -74,8 +76,13 @@ class TelegramBot implements ApplicationRunner {
         }
         String userId = from.path("id").asString("");
         String chatId = chat.path("id").asString("");
-        for (String reply : messages.handle(BotMessages.Platform.TELEGRAM, userId, chatId,
-                message.path("text").asString(""), 4000)) {
+        String text = message.path("text").asString("");
+        if (!userId.matches("[1-9][0-9]{0,19}") || text.isBlank()) {
+            return;
+        }
+        var replies = credits.handle(userId, text).map(List::of)
+                .orElseGet(() -> messages.handle(BotMessages.Platform.TELEGRAM, userId, chatId, text, 4000));
+        for (String reply : replies) {
             request(http, "sendMessage", Map.of("chat_id", chatId, "text", reply));
         }
     }

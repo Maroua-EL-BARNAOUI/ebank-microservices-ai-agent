@@ -7,6 +7,13 @@ interface CreditForm {
     durationMonths: number;
 }
 
+interface Notification {
+    reference: string;
+    status: 'ACCEPTED' | 'REFUSED';
+    reason: string;
+    decidedAt: string;
+}
+
 interface LinkCode {
     code: string;
     expiresAt: string;
@@ -23,6 +30,7 @@ export class Client {
     protected readonly credits = signal<Credit[] | null>(null);
     protected readonly pending = signal<CreditForm | null>(null);
     protected readonly created = signal<Credit | null>(null);
+    protected readonly notifications = signal<Notification[] | null>(null);
     protected readonly linked = signal<boolean | null>(null);
     protected readonly link = signal<LinkCode | null>(null);
     protected readonly error = signal('');
@@ -39,6 +47,7 @@ export class Client {
         this.error.set('');
         if (tab === 'credits') void this.reload();
         if (tab === 'telegram') void this.refreshLink();
+        if (tab === 'notifications') void this.refreshNotifications();
     }
 
     protected review(event: SubmitEvent): void {
@@ -75,6 +84,15 @@ export class Client {
             this.credits.set(await this.api.request<Credit[]>('credits/mine'));
         } catch (error) {
             this.error.set(messageFrom(error));
+        }
+    }
+
+    protected async refreshNotifications(): Promise<void> {
+        this.error.set('');
+        try {
+            this.notifications.set(await this.api.request<Notification[]>('notifications'));
+        } catch (error) {
+            if (this.tab() === 'notifications') this.error.set(messageFrom(error));
         }
     }
 

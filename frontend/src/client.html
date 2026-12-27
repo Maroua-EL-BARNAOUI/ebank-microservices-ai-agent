@@ -87,6 +87,29 @@
         </section>
     }
     @case ('notifications') {
-        <section class="panel"><h2>Notifications</h2><p>Le service de notifications sera disponible à l’étape Kafka.</p></section>
+        <section class="panel">
+            <div class="section-heading">
+                <h2>Notifications</h2>
+                <button type="button" class="secondary" (click)="refreshNotifications()">Actualiser</button>
+            </div>
+            @if (notifications(); as items) {
+                <ul class="requests">
+                    @for (item of items; track item.reference) {
+                        <li>
+                            <div class="request-top">
+                                <strong>Décision du {{ item.decidedAt | date:'short' }}</strong>
+                                <span class="status" [attr.data-status]="item.status">{{ labels[item.status] }}</span>
+                            </div>
+                            <p>{{ item.reason }}</p>
+                            <span class="reference">{{ item.reference }}</span>
+                        </li>
+                    } @empty {
+                        <li class="empty">Aucune notification pour le moment.</li>
+                    }
+                </ul>
+            } @else if (!error()) {
+                <p role="status">Chargement des notifications…</p>
+            }
+        </section>
     }
 }

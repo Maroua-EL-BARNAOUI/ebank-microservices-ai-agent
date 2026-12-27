@@ -1,0 +1,31 @@
+server:
+  address: 127.0.0.1
+  port: 8085
+spring:
+  application:
+    name: notification-service
+  config:
+    import: [classpath:ebank-security.yml, 'optional:file:./.env[.properties]']
+  datasource:
+    url: ${NOTIFICATION_DB_URL:jdbc:postgresql://127.0.0.1:5435/notifications}
+    username: ${NOTIFICATION_DB_USER:notifications}
+    password: ${NOTIFICATION_DB_PASSWORD:}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092}
+    consumer:
+      group-id: ${KAFKA_NOTIFICATION_GROUP:ebank-notifications-v1}
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+eureka:
+  instance:
+    prefer-ip-address: true
+    ip-address: 127.0.0.1
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://127.0.0.1:8761/eureka/}
+ebank:
+  credit-topic: ${EBANK_CREDIT_TOPIC:ebank.credit.events.v1}

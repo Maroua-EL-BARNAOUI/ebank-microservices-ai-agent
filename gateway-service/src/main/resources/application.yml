@@ -11,6 +11,10 @@ spring:
       server:
         webflux:
           routes:
+            - id: notifications
+              uri: lb://notification-service
+              predicates:
+                - Path=/api/notifications
             - id: credits
               uri: lb://credit-service
               predicates:

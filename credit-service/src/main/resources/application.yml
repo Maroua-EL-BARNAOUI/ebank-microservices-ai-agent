@@ -16,6 +16,17 @@ spring:
     url: ${CREDIT_DB_URL:jdbc:postgresql://127.0.0.1:5434/credit}
     username: ${CREDIT_DB_USER:credit}
     password: ${CREDIT_DB_PASSWORD:}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        max.block.ms: 3000
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 10000
   mvc:
     problemdetails:
       enabled: true
@@ -29,3 +40,5 @@ eureka:
   client:
     service-url:
       defaultZone: ${EUREKA_URL:http://127.0.0.1:8761/eureka/}
+ebank:
+  credit-topic: ${EBANK_CREDIT_TOPIC:ebank.credit.events.v1}

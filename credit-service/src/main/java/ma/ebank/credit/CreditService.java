@@ -19,11 +19,13 @@ import org.springframework.web.server.ResponseStatusException;
 class CreditService {
     private final JdbcClient db;
     private final Validator validation;
+    private final CreditOutbox outbox;
     private final Clock clock = Clock.systemUTC();
 
-    CreditService(JdbcClient db, Validator validation) {
+    CreditService(JdbcClient db, Validator validation, CreditOutbox outbox) {
         this.db = db;
         this.validation = validation;
+        this.outbox = outbox;
     }
 
     @Transactional
@@ -42,7 +44,9 @@ class CreditService {
                 .param("now", OffsetDateTime.now(clock)).param("submission", submissionId)
                 .query(CreditService::request).optional();
         if (created.isPresent()) {
-            return created.get();
+            var credit = created.get();
+            outbox.created(credit);
+            return credit;
         }
         return db.sql("""
                 SELECT * FROM credit_request WHERE submission_id = :submission AND client_id = :client
@@ -80,7 +84,9 @@ class CreditService {
                 .param("now", OffsetDateTime.now(clock)).param("reference", reference)
                 .query(CreditService::request).optional();
         if (changed.isPresent()) {
-            return changed.get();
+            var credit = changed.get();
+            outbox.decided(credit);
+            return credit;
         }
         boolean exists = db.sql("SELECT EXISTS(SELECT 1 FROM credit_request WHERE reference = :reference)")
                 .param("reference", reference).query(Boolean.class).single();

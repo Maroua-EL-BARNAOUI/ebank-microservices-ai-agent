@@ -28,7 +28,7 @@ import org.springframework.web.client.RestClient;
 
 @EnabledIfEnvironmentVariable(named = "CREDIT_TEST_DB_URL", matches = ".+")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"eureka.client.enabled=false"})
+        properties = {"eureka.client.enabled=false", "ebank.outbox.enabled=false"})
 class CreditApiTest {
     private static final String SCHEMA = "credit_test_" + UUID.randomUUID().toString().replace("-", "");
 
@@ -54,6 +54,7 @@ class CreditApiTest {
         token("client-b", "CLIENT");
         token("advisor", "CONSEILLER");
         token("bot", "BANK_BOT");
+        db.sql("DELETE FROM credit_outbox").update();
         db.sql("DELETE FROM credit_request").update();
         db.sql("DELETE FROM telegram_link").update();
     }
@@ -165,6 +166,8 @@ class CreditApiTest {
         var dashboard = advisor.get().uri("/api/advisor/credits/dashboard").retrieve().body(CreditService.Dashboard.class);
         assertThat(dashboard.accepted()).isEqualTo(1);
         assertThat(dashboard.pending()).isEqualTo(1);
+        assertThat(db.sql("SELECT event_type FROM credit_outbox ORDER BY seq").query(String.class).list())
+                .containsExactly("CREDIT_CREATED", "CREDIT_CREATED", "CREDIT_DECIDED");
     }
 
     private void token(String subject, String role) {

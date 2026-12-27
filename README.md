@@ -95,6 +95,12 @@ Utiliser la Gateway sur le port 8080. Consulter les contrats détaillés dans Sw
 
 Les opérations utilisent des MAD, avec des montants strictement positifs et au plus deux décimales. Une erreur de validation renvoie HTTP 400. Un e-mail déjà utilisé, un solde insuffisant ou un dépassement de capacité renvoie HTTP 409. Un virement effectue les deux écritures et enregistre les deux mouvements dans la même transaction. Les deux mouvements partagent un `transferId`. En cas d'indisponibilité du service client, les requêtes qui ont besoin de lui renvoient HTTP 503 et les consultations locales des comptes restent disponibles.
 
+## Accès Keycloak
+
+Copier `.env.example` vers `.env` et attribuer des valeurs distinctes aux trois mots de passe de démonstration, au mot de passe administrateur et aux deux secrets de service. Exécuter `docker compose up -d keycloak`. Le realm `ebank` importe `client.demo`, `client.second` et `conseiller.demo`. Les mots de passe proviennent respectivement de `DEMO_CLIENT_PASSWORD`, `DEMO_OTHER_PASSWORD` et `DEMO_ADVISOR_PASSWORD`.
+
+Démarrer l’interface avec `cd frontend`, `npm ci` puis `npm start` et ouvrir http://localhost:4200/. Le client public `ebank-web` utilise Authorization Code avec PKCE S256. Les services vérifient l’émetteur, la signature et l’audience `ebank-api`. Les API bancaires historiques et le chat REST sont réservés au rôle CONSEILLER. L’outil **Authorize** de Swagger UI accepte le jeton d’accès du conseiller. Les tests des API et des outils doivent fournir un en-tête `Authorization: Bearer …`.
+
 ## MCP et chatbot
 
 Connecter un client MCP compatible Streamable HTTP à `http://127.0.0.1:8081/mcp` puis à `http://127.0.0.1:8082/mcp`. Dans Postman, créer une requête **MCP**, choisir **Streamable HTTP**, se connecter puis lancer la liste des outils. Essayer `customer_list {}`, puis `customer_get {"id":1}`. Après avoir créé un compte via REST, essayer `bank_get {"id":"UUID_DU_COMPTE"}` et `bank_history {"id":"UUID_DU_COMPTE","page":0,"size":20}`. Les outils MCP monétaires attendent une chaîne décimale, par exemple `"25.50"`. [Client MCP dans Postman](https://learning.postman.com/docs/use/send-requests/protocols/mcp-requests/create).

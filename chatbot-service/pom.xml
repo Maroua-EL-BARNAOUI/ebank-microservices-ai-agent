@@ -11,6 +11,11 @@
     <artifactId>chatbot-service</artifactId>
     <dependencies>
         <dependency>
+            <groupId>ma.ebank</groupId>
+            <artifactId>security-support</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>

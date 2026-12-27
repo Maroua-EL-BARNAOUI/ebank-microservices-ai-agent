@@ -6,3 +6,6 @@ target/
 !.env.example
 AGENTS.md
 .codex/
+node_modules/
+.angular/
+frontend/dist/

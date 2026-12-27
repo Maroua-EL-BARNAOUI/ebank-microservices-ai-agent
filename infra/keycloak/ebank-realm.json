@@ -1,0 +1,167 @@
+{
+  "realm": "ebank",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "bruteForceProtected": true,
+  "roles": {
+    "realm": [
+      {
+        "name": "CLIENT"
+      },
+      {
+        "name": "CONSEILLER"
+      },
+      {
+        "name": "BANK_LOOKUP"
+      },
+      {
+        "name": "BANK_BOT"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "ebank-web",
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:4200/"
+      ],
+      "webOrigins": [
+        "http://localhost:4200"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "ebank-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "ebank-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "ebank-bank",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${BANK_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "ebank-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "ebank-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "ebank-chatbot",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${CHATBOT_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "ebank-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "ebank-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "client.demo",
+      "firstName": "Lina",
+      "lastName": "Amrani",
+      "email": "client.demo@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "realmRoles": [
+        "CLIENT"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_CLIENT_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "client.second",
+      "firstName": "Adam",
+      "lastName": "Alaoui",
+      "email": "client.second@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "realmRoles": [
+        "CLIENT"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_OTHER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "conseiller.demo",
+      "firstName": "Nora",
+      "lastName": "Idrissi",
+      "email": "conseiller.demo@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "realmRoles": [
+        "CONSEILLER"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_ADVISOR_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "service-account-ebank-bank",
+      "serviceAccountClientId": "ebank-bank",
+      "enabled": true,
+      "realmRoles": [
+        "BANK_LOOKUP"
+      ]
+    },
+    {
+      "username": "service-account-ebank-chatbot",
+      "serviceAccountClientId": "ebank-chatbot",
+      "enabled": true,
+      "realmRoles": [
+        "BANK_BOT"
+      ]
+    }
+  ]
+}

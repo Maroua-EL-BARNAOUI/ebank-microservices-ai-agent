@@ -5,7 +5,7 @@ spring:
   application:
     name: chatbot-service
   config:
-    import: "optional:file:./.env[.properties]"
+    import: [classpath:ebank-security.yml, 'optional:file:./.env[.properties]']
   mvc:
     problemdetails:
       enabled: true

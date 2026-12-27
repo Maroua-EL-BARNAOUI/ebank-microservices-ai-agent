@@ -2,6 +2,8 @@ server:
   address: 127.0.0.1
   port: 8080
 spring:
+  config:
+    import: [classpath:ebank-security.yml, 'optional:file:./.env[.properties]']
   application:
     name: gateway-service
   cloud:
@@ -9,6 +11,10 @@ spring:
       server:
         webflux:
           routes:
+            - id: chat
+              uri: ${CHATBOT_URL:http://127.0.0.1:8083}
+              predicates:
+                - Path=/api/chat
             - id: customers
               uri: lb://customer-service
               predicates:

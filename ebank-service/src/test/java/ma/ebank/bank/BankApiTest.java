@@ -18,6 +18,12 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import static org.mockito.Mockito.when;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -52,9 +58,27 @@ class BankApiTest {
         CUSTOMER_SERVER.stop(0);
     }
 
+    @MockitoBean
+    ma.ebank.security.MachineToken lookupToken;
+
+    @MockitoBean
+    JwtDecoder decoder;
+
+    @BeforeEach
+    void setUpTokens() {
+        when(lookupToken.value()).thenReturn("bank-lookup-test");
+        when(decoder.decode("advisor-test")).thenReturn(Jwt.withTokenValue("advisor-test")
+                .header("alg", "RS256").subject("advisor-test")
+                .claim("realm_access", Map.of("roles", java.util.List.of("CONSEILLER"))).build());
+        when(decoder.decode("client-test")).thenReturn(Jwt.withTokenValue("client-test")
+                .header("alg", "RS256").subject("client-test")
+                .claim("realm_access", Map.of("roles", java.util.List.of("CLIENT"))).build());
+    }
+
     @Test
     void exercisesTransfersConcurrencyRollbackAndFeignFallback() throws Exception {
-        RestClient api = RestClient.create("http://127.0.0.1:" + port + "/api");
+        RestClient api = RestClient.builder().baseUrl("http://127.0.0.1:" + port + "/api")
+                .defaultHeader("Authorization", "Bearer advisor-test").build();
         AccountView source = create(api, 1);
         AccountView target = create(api, 2);
         assertThat(source.balance()).isEqualByComparingTo("0.00");
@@ -92,7 +116,9 @@ class BankApiTest {
         assertThat(history(api, source.id()).totalElements()).isEqualTo(3);
         assertThat(history(api, full.id()).totalElements()).isEqualTo(1);
 
-        var transport = HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + port).build();
+        var transport = HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + port)
+                .requestBuilder(java.net.http.HttpRequest.newBuilder().header("Authorization", "Bearer advisor-test"))
+                .build();
         try (var mcp = McpClient.sync(transport).requestTimeout(Duration.ofSeconds(5)).build()) {
             mcp.initialize();
             assertThat(mcp.listTools().tools()).extracting(Tool::name)
@@ -158,6 +184,10 @@ class BankApiTest {
             var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             server.createContext("/api/customers/", exchange -> {
                 try (exchange) {
+                    if (!"Bearer bank-lookup-test".equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+                        exchange.sendResponseHeaders(401, -1);
+                        return;
+                    }
                     String id = exchange.getRequestURI().getPath().substring("/api/customers/".length());
                     if (!id.equals("1") && !id.equals("2")) {
                         exchange.sendResponseHeaders(404, -1);

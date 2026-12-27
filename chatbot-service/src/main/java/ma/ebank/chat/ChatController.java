@@ -4,6 +4,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -19,9 +21,9 @@ class ChatController {
     }
 
     @PostMapping
-    ChatResponse chat(@RequestBody @Valid ChatRequest input) {
+    ChatResponse chat(@AuthenticationPrincipal Jwt principal, @RequestBody @Valid ChatRequest input) {
         UUID conversationId = input.conversationId() == null ? UUID.randomUUID() : input.conversationId();
-        ChatReply reply = agent.reply("rest:" + conversationId, input.message());
+        ChatReply reply = agent.reply("rest:" + principal.getSubject() + ":" + conversationId, input.message());
         return new ChatResponse(conversationId, reply);
     }
 

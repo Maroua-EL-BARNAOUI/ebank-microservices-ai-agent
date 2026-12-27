@@ -1,0 +1,20 @@
+name: ebank-demo
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    ports:
+      - "127.0.0.1:8090:8080"
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Renseigner KEYCLOAK_ADMIN_PASSWORD}
+      DEMO_CLIENT_PASSWORD: ${DEMO_CLIENT_PASSWORD:?Renseigner DEMO_CLIENT_PASSWORD}
+      DEMO_OTHER_PASSWORD: ${DEMO_OTHER_PASSWORD:?Renseigner DEMO_OTHER_PASSWORD}
+      DEMO_ADVISOR_PASSWORD: ${DEMO_ADVISOR_PASSWORD:?Renseigner DEMO_ADVISOR_PASSWORD}
+      BANK_CLIENT_SECRET: ${BANK_CLIENT_SECRET:?Renseigner BANK_CLIENT_SECRET}
+      CHATBOT_CLIENT_SECRET: ${CHATBOT_CLIENT_SECRET:?Renseigner CHATBOT_CLIENT_SECRET}
+    volumes:
+      - ./infra/keycloak:/opt/keycloak/data/import:ro
+      - keycloak_data:/opt/keycloak/data
+volumes:
+  keycloak_data:

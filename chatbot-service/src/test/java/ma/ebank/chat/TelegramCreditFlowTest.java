@@ -72,6 +72,19 @@ class TelegramCreditFlowTest {
                 .hasValueSatisfying(reply -> assertThat(reply).contains(reference.toString()));
     }
 
+    @Test
+    void statusUsesTheVerifiedTelegramConversationWithoutSubmittingARequest() {
+        UUID reference = UUID.randomUUID();
+        when(credit.status(CLIENT, reference)).thenReturn(java.util.List.of(
+                new TelegramCredit.CreditStatus(reference, TelegramCredit.Status.ACCEPTED)));
+        assertThat(flow.handle(CLIENT, "/statut " + reference))
+                .contains(reference + " · Acceptée");
+        assertThat(flow.handle("999", "/statut " + reference))
+                .hasValueSatisfying(reply -> assertThat(reply).contains("Associez"));
+        verify(credit, never()).status("999", reference);
+        verify(credit, never()).submit(any(), any(), any(), anyInt());
+    }
+
     private UUID prepare() {
         flow.handle(CLIENT, "/credit");
         flow.handle(CLIENT, "1250,50");

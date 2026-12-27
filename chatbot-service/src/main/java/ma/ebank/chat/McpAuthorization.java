@@ -1,11 +1,12 @@
 package ma.ebank.chat;
 
-import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
+import io.modelcontextprotocol.client.transport.customizer.McpAsyncHttpClientRequestCustomizer;
 import ma.ebank.security.MachineToken;
-import org.springframework.ai.mcp.customizer.McpClientCustomizer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 @Configuration(proxyBeanMethods = false)
 class McpAuthorization {
@@ -16,8 +17,9 @@ class McpAuthorization {
     }
 
     @Bean
-    McpClientCustomizer<HttpClientStreamableHttpTransport.Builder> authorizeMcp(MachineToken token) {
-        return (name, transport) -> transport.addHttpRequestCustomizer(
-                (request, method, uri, body, context) -> request.setHeader("Authorization", "Bearer " + token.value()));
+    McpAsyncHttpClientRequestCustomizer authorizeMcp(MachineToken token) {
+        return (request, method, uri, body, context) -> Mono.fromCallable(
+                () -> request.setHeader("Authorization", "Bearer " + token.value()))
+                .subscribeOn(Schedulers.boundedElastic());
     }
 }

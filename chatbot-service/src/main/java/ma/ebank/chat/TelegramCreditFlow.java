@@ -39,8 +39,11 @@ class TelegramCreditFlow {
         if (command.equals("/lier")) {
             return Optional.of(link(telegramId, parts.length == 2 ? parts[1] : ""));
         }
+        if (command.equals("/statut")) {
+            return Optional.of(status(telegramId, parts.length == 2 ? parts[1].strip() : ""));
+        }
         if (command.equals("/start") || command.equals("/help")) {
-            return Optional.of("Associez votre compte avec /lier CODE. Envoyez /credit pour déposer une demande.");
+            return Optional.of("Associez votre compte avec /lier CODE. Envoyez /credit pour déposer une demande ou /statut pour suivre vos demandes.");
         }
         var conversation = conversations.getIfPresent(telegramId);
         if (command.equals("/credit")) {
@@ -71,6 +74,33 @@ class TelegramCreditFlow {
             return "Le service d’association est momentanément indisponible.";
         } catch (RuntimeException failure) {
             return "Le service d’association est momentanément indisponible.";
+        }
+    }
+
+    private String status(String user, String input) {
+        UUID reference = null;
+        if (!input.isEmpty()) {
+            try {
+                reference = UUID.fromString(input);
+                if (!reference.toString().equalsIgnoreCase(input)) {
+                    return "Envoyez /statut suivi de la référence exacte de votre demande.";
+                }
+            } catch (IllegalArgumentException failure) {
+                return "Envoyez /statut suivi de la référence exacte de votre demande.";
+            }
+        }
+        try {
+            if (!credit.linked(user)) {
+                return LINK_FIRST;
+            }
+            var requests = credit.status(user, reference);
+            if (requests.isEmpty()) {
+                return "Vous n’avez encore aucune demande.";
+            }
+            return requests.stream().map(request -> request.reference() + " · " + request.status().label)
+                    .collect(java.util.stream.Collectors.joining("\n"));
+        } catch (RuntimeException failure) {
+            return "Aucun statut disponible pour cette demande.";
         }
     }
 

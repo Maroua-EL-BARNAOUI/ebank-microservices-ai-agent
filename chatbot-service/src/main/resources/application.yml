@@ -19,7 +19,7 @@ spring:
     mcp:
       client:
         type: SYNC
-        request-timeout: 8s
+        request-timeout: ${MCP_REQUEST_TIMEOUT:30s}
         toolcallback:
           enabled: false
         streamable-http:

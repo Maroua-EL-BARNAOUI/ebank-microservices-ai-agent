@@ -58,9 +58,17 @@ class CreditService {
     }
 
     List<CreditRequest> mine(String client) {
+        return listMine(client, null);
+    }
+
+    List<CreditRequest> recent(String client) {
+        return listMine(client, 10);
+    }
+
+    private List<CreditRequest> listMine(String client, Integer limit) {
         return db.sql("""
-                SELECT * FROM credit_request WHERE client_id = :client ORDER BY submitted_at DESC, reference
-                """).param("client", client).query(CreditService::request).list();
+                SELECT * FROM credit_request WHERE client_id = :client ORDER BY submitted_at DESC, reference LIMIT :limit
+                """).param("client", client).param("limit", limit).query(CreditService::request).list();
     }
 
     CreditRequest mine(String client, UUID reference) {

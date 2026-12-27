@@ -51,6 +51,35 @@ class TelegramCredit {
         return json.convertValue(result.structuredContent(), Receipt.class).reference();
     }
 
+    List<CreditStatus> status(String telegramId, UUID reference) {
+        var arguments = new java.util.HashMap<String, Object>();
+        arguments.put("telegramId", telegramId);
+        if (reference != null) {
+            arguments.put("reference", reference.toString());
+        }
+        var result = mcp.callTool(new CallToolRequest("credit_status_telegram", arguments));
+        if (Boolean.TRUE.equals(result.isError()) || result.structuredContent() == null) {
+            throw new IllegalStateException("Statut MCP indisponible.");
+        }
+        return json.convertValue(result.structuredContent(), Tracking.class).requests();
+    }
+
+    record Tracking(List<CreditStatus> requests) {
+    }
+
+    record CreditStatus(UUID reference, Status status) {
+    }
+
+    enum Status {
+        PENDING("En attente"), ACCEPTED("Acceptée"), REFUSED("Refusée");
+
+        final String label;
+
+        Status(String label) {
+            this.label = label;
+        }
+    }
+
     record LinkStatus(boolean linked) {
     }
 

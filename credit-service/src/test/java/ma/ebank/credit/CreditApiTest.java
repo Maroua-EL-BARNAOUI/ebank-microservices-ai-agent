@@ -84,6 +84,8 @@ class CreditApiTest {
                 Map.of("amount", 123.45, "durationMonths", 12, "clientId", "client-b")))).isEqualTo(400);
         assertThat(status(alice.post().uri("/api/credits").body(
                 Map.of("amount", 0, "durationMonths", 361)))).isEqualTo(400);
+        assertThat(status(alice.post().uri("/api/credits").body(
+                Map.of("amount", 123.45, "durationMonths", 12.5)))).isEqualTo(400);
 
         var request = alice.post().uri("/api/credits").body(Map.of("amount", 123.45, "durationMonths", 12))
                 .retrieve().body(CreditRequest.class);
@@ -149,6 +151,19 @@ class CreditApiTest {
             var replay = mcp.callTool(new CallToolRequest("credit_submit_telegram", valid));
             assertThat(first.isError()).isNotEqualTo(true);
             assertThat(first.structuredContent()).isNotNull().isEqualTo(replay.structuredContent());
+            var tracked = mcp.callTool(new CallToolRequest("credit_status_telegram", Map.of("telegramId", "12345")));
+            assertThat(tracked.isError()).isNotEqualTo(true);
+            assertThat(tracked.structuredContent().toString()).contains("PENDING");
+            var other = client("client-b").post().uri(link).retrieve().body(TelegramLinks.LinkCode.class);
+            assertThat(status(bot.post().uri(redeem).body(Map.of("code", other.code(), "telegramId", "67890")))).isEqualTo(204);
+            var ref = ((Map<?, ?>) first.structuredContent()).get("reference").toString();
+            var foreign = mcp.callTool(new CallToolRequest("credit_status_telegram",
+                    Map.of("telegramId", "67890", "reference", ref)));
+            assertThat(foreign.isError()).isTrue();
+            var own = mcp.callTool(new CallToolRequest("credit_status_telegram",
+                    Map.of("telegramId", "12345", "reference", ref)));
+            assertThat(own.isError()).isNotEqualTo(true);
+            assertThat(own.structuredContent().toString()).contains(ref);
         }
 
         var requests = alice.get().uri("/api/credits/mine").retrieve().body(CreditRequest[].class);
